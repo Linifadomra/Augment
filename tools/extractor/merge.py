@@ -275,6 +275,11 @@ def _merge_functions(
             return pdb_signatures[symbol]
         return signatures_by_rva.get(rva)
 
+    exact_claimed = {
+        f.get("mangled") for f in ast_fns
+        if f.get("mangled") and f.get("mangled") in rva_map
+    }
+
     for fn in ast_fns:
         if _is_generated_artifact(fn):
             continue
@@ -292,7 +297,9 @@ def _merge_functions(
             try:
                 clean = _normalize_for_matching(_clean_flat(dm_cache.get(mangled, mangled)))
                 if clean in clean_rva_lookup:
-                    used_key, rva_int = clean_rva_lookup[clean][0]
+                    cand_key, cand_rva = clean_rva_lookup[clean][0]
+                    if cand_key not in exact_claimed:
+                        used_key, rva_int = cand_key, cand_rva
             except Exception:
                 pass
 
