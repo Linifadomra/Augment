@@ -3,6 +3,7 @@ extractor/binary/dwarf.py
 """
 from __future__ import annotations
 
+import json
 import re
 import shutil
 import subprocess
@@ -219,7 +220,31 @@ def _parse_dwarf_types_stream(lines: Iterator[str]) -> Dict[str, Dict]:
 class DwarfBackend(DebugInfoBackend):
     name = "dwarf"
 
+    def __init__(self, reader: Optional[str] = None) -> None:
+        self._reader = reader
+        self._read: Dict[str, Dict] = {}
+
+    def _run_reader(self, binary_path: str) -> Dict:
+        if binary_path not in self._read:
+            proc = subprocess.run(
+                [self._reader, binary_path],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            if proc.returncode != 0:
+                sys.exit(f"dwarf backend: {self._reader} failed: {proc.stderr.strip()}")
+            try:
+                read = json.loads(proc.stdout)
+                self._read[binary_path] = {"rvas": read["rvas"], "structs": read["structs"]}
+            except (ValueError, KeyError) as e:
+                sys.exit(f"dwarf backend: {self._reader} printed no usable result: {e}")
+        return self._read[binary_path]
+
     def extract_rvas(self, binary_path: str) -> Dict[str, int]:
+        if self._reader:
+            return self._run_reader(binary_path)["rvas"] or _extract_rvas_nm(binary_path)
         if not _DWARFDUMP:
             sys.exit("dwarf backend: requires llvm-dwarfdump or dwarfdump")
 
@@ -307,6 +332,8 @@ class DwarfBackend(DebugInfoBackend):
         return result
 
     def extract_struct_layouts(self, binary_path: str) -> Dict[str, Dict]:
+        if self._reader:
+            return self._run_reader(binary_path)["structs"]
         if not _DWARFDUMP:
             return {}
         proc = subprocess.Popen(

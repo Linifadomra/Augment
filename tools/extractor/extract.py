@@ -78,16 +78,16 @@ def _require_libclang() -> None:
         )
 
 
-def _select_backend(binary_path: str, debug_format: str | None):
+def _select_backend(binary_path: str, debug_format: str | None, debug_reader: str | None = None):
     ext = Path(binary_path).suffix.lower()
     fmt = debug_format or ("pdb" if ext == ".pdb" else "dwarf")
 
     if fmt == "pdb":
         from extractor.binary.pdb import PdbBackend
-        return PdbBackend()
+        return PdbBackend(reader=debug_reader)
     elif fmt == "dwarf":
         from extractor.binary.dwarf import DwarfBackend
-        return DwarfBackend()
+        return DwarfBackend(reader=debug_reader)
     else:
         sys.exit(f"[extract] unknown --debug-format {fmt!r} (expected dwarf or pdb)") # noqa # fmt: skip
 
@@ -373,6 +373,7 @@ def phase2(
     exclude_substrs: tuple[str, ...] = (),
     exclude_paths: tuple[str, ...] = (),
     pdb_signatures: bool = False,
+    debug_reader: str | None = None,
 ) -> Dict:
     """
     Load the ast_manifest.json produced by phase1, extract RVAs from the
@@ -394,7 +395,7 @@ def phase2(
         ast = json.load(f)
 
     log.info("extracting RVAs from %s", binary_path)
-    backend = _select_backend(binary_path, debug_format)
+    backend = _select_backend(binary_path, debug_format, debug_reader)
     signatures = None
     if pdb_signatures:
         if backend.name != "pdb":
@@ -523,6 +524,8 @@ def _build_parser() -> argparse.ArgumentParser:
                     help="Force debug-info format (inferred from extension if omitted)") # noqa # fmt: skip
     p2.add_argument("--pdb-signatures", action="store_true", default=False,
                     help="Extract function signatures from the PDB (requires PDB debug info)")
+    p2.add_argument("--debug-reader", dest="debug_reader", default=None,
+                    help="Path to augment-debug-reader; reads DWARF and PDB symbols without the llvm dump tools")
     _add_common_args(p2)
 
     return root
@@ -558,6 +561,7 @@ def main(argv: list | None = None) -> None:
             exclude_substrs=tuple(args.exclude_substrs),
             exclude_paths=tuple(args.exclude_paths),
             pdb_signatures=args.pdb_signatures,
+            debug_reader=args.debug_reader,
         )
 
 

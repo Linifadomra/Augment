@@ -4,6 +4,8 @@ if(NOT DEFINED AUGMENT_EXTRACT_SCRIPT)
         CACHE FILEPATH "Path to extract.py")
 endif()
 
+include("${CMAKE_CURRENT_LIST_DIR}/AugmentDebugReader.cmake")
+
 function(augment_manifest)
     cmake_parse_arguments(AM "SEPARATE_TARGET;REGENERATE_AST;POST_BUILD"
         "TARGET;OUTPUT;BINARY;BINARY_STAMP;COMPILE_COMMANDS;PROJECT_ROOT;REGISTRY_OUT;PCH_OUT;AST_MANIFEST_HINT_DIR"
@@ -208,6 +210,11 @@ function(augment_manifest)
         ${_excl_args}
     )
 
+    augment_debug_reader(_debug_reader)
+    if(_debug_reader)
+        list(APPEND _phase2_cmd "--debug-reader" "${_debug_reader}")
+    endif()
+
     include("${CMAKE_CURRENT_LIST_DIR}/AugmentExclusions.cmake" OPTIONAL)
     if(COMMAND augment_get_exclusion_flags)
         augment_get_exclusion_flags(_excl_flags)
@@ -228,7 +235,7 @@ function(augment_manifest)
             COMMAND dsymutil "${_target_bin}" -o "${_dbg}"
             COMMAND ${_phase2_cmd} "--binary" "${_dbg}"
             ${_strip_cmd}
-            DEPENDS "${_binary_dep}" "${_ast_manifest}"
+            DEPENDS "${_binary_dep}" "${_ast_manifest}" ${_debug_reader}
             COMMENT "augment: phase2 RVA extraction + pack for ${AM_TARGET}"
             USES_TERMINAL
             VERBATIM
@@ -243,7 +250,7 @@ function(augment_manifest)
             OUTPUT "${_agmf_out}" "${_json_out}"
             COMMAND ${_phase2_cmd}
             ${_strip_cmd}
-            DEPENDS "${_binary_dep}" "${_ast_manifest}"
+            DEPENDS "${_binary_dep}" "${_ast_manifest}" ${_debug_reader}
             COMMENT "augment: phase2 RVA extraction + pack for ${AM_TARGET}"
             USES_TERMINAL
             VERBATIM
@@ -251,11 +258,17 @@ function(augment_manifest)
     endif()
 
     add_custom_target("${AM_TARGET}_augment_phase2" DEPENDS "${_agmf_out}")
+    if(_debug_reader)
+        add_dependencies("${AM_TARGET}_augment_phase2" augment_debug_reader)
+    endif()
     if(NOT AM_SEPARATE_TARGET)
         add_dependencies("${AM_TARGET}_augment_phase2" "${AM_TARGET}")
     endif()
 
     if(AM_POST_BUILD AND TARGET ${AM_TARGET})
+        if(_debug_reader)
+            add_dependencies(${AM_TARGET} augment_debug_reader)
+        endif()
         if(_committed_ast_manifest)
             add_custom_command(TARGET ${AM_TARGET} POST_BUILD
                 COMMAND ${CMAKE_COMMAND} -E copy_if_different
