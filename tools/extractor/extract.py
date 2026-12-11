@@ -452,7 +452,7 @@ def phase2(
     out.parent.mkdir(parents=True, exist_ok=True)
     json_path = out.with_suffix(".json")
     with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(manifest, f, indent=2)
+        json.dump(manifest, f)
     with open(out, "wb") as f:
         f.write(pack(manifest))
 
