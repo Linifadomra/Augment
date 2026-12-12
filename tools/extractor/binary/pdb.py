@@ -4,6 +4,7 @@ extractor/binary/pdb.py
 from __future__ import annotations
 
 import glob
+import json
 import re
 import shutil
 import subprocess
@@ -564,7 +565,24 @@ def _parse_function_signatures(
 class PdbBackend(DebugInfoBackend):
     name = "pdb"
 
+    def __init__(self, reader: Optional[str] = None) -> None:
+        self._reader = reader
+
     def extract_rvas(self, binary_path: str) -> Dict[str, int]:
+        if self._reader:
+            proc = subprocess.run(
+                [self._reader, "--pdb", binary_path],
+                capture_output=True,
+                text=True,
+                encoding="utf-8",
+                check=False,
+            )
+            if proc.returncode != 0:
+                sys.exit(f"pdb backend: {self._reader} failed: {proc.stderr.strip()}")
+            try:
+                return json.loads(proc.stdout)["rvas"]
+            except (ValueError, KeyError) as e:
+                sys.exit(f"pdb backend: {self._reader} printed no usable result: {e}")
         if not _PDBUTIL:
             sys.exit(
                 "pdb backend: llvm-pdbutil not found on PATH.\n"
