@@ -79,6 +79,11 @@ bool name_matches(const char* itanium, const char* query) {
 #include <mach-o/nlist.h>
 #include <dlfcn.h>
 
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+
 namespace augment::plat {
 
 namespace {
@@ -130,16 +135,45 @@ const image_syms& image() {
     return img;
 }
 
+const std::unordered_map<std::string_view, uintptr_t>& exact_symbols() {
+    static const std::unordered_map<std::string_view, uintptr_t> table = [] {
+        std::unordered_map<std::string_view, uintptr_t> out;
+        const image_syms& img = image();
+        if (!img.ok) return out;
+        out.reserve(img.count * 2);
+        for (uint32_t i = 0; i < img.count; ++i) {
+            const struct nlist_64& s = img.syms[i];
+            if ((s.n_type & N_TYPE) != N_SECT || s.n_value == 0 || s.n_un.n_strx == 0) continue;
+            const char* name = img.strs + s.n_un.n_strx;
+            const uintptr_t addr = static_cast<uintptr_t>(s.n_value) + static_cast<uintptr_t>(img.slide);
+            out.emplace(std::string_view(name), addr);
+            if (name[0] == '_') out.emplace(std::string_view(name + 1), addr);
+        }
+        return out;
+    }();
+    return table;
+}
+
+bool excluded_cached(const char* symbol) {
+    static std::mutex lock;
+    static std::unordered_map<std::string, bool> cache;
+    std::lock_guard<std::mutex> guard(lock);
+    auto it = cache.find(symbol);
+    if (it != cache.end()) return it->second;
+    int   status = 0;
+    char* dem    = abi::__cxa_demangle(symbol, nullptr, nullptr, &status);
+    const bool excluded = augment::augment_should_exclude(dem ? dem : symbol);
+    std::free(dem);
+    cache.emplace(symbol, excluded);
+    return excluded;
+}
+
 } // namespace
 
 void* sym_resolve(const char* symbol) {
     if (!symbol) return nullptr;
 
-    int   status   = 0;
-    char* dem      = abi::__cxa_demangle(symbol, nullptr, nullptr, &status);
-    bool  excluded = augment::augment_should_exclude(dem ? dem : symbol);
-    std::free(dem);
-    if (excluded) return nullptr;
+    if (excluded_cached(symbol)) return nullptr;
 
     if (void* p = dlsym(RTLD_DEFAULT, symbol)) return p;
     if (symbol[0] != '_') {
@@ -152,6 +186,10 @@ void* sym_resolve(const char* symbol) {
 
     const image_syms& img = image();
     if (!img.ok) return nullptr;
+
+    const auto& exact = exact_symbols();
+    if (auto hit = exact.find(std::string_view(symbol)); hit != exact.end())
+        return reinterpret_cast<void*>(hit->second);
 
     for (uint32_t i = 0; i < img.count; ++i) {
         const struct nlist_64& s = img.syms[i];
@@ -200,6 +238,10 @@ bool image_identity(uint64_t* guid_lo, uint64_t* guid_hi, uint32_t* age) {
 
 #include <cstdio>
 #include <cstdlib>
+#include <mutex>
+#include <string>
+#include <string_view>
+#include <unordered_map>
 
 namespace augment::plat {
 
@@ -262,19 +304,49 @@ const image_syms& image() {
     return img;
 }
 
+const std::unordered_map<std::string_view, uintptr_t>& exact_symbols() {
+    static const std::unordered_map<std::string_view, uintptr_t> table = [] {
+        std::unordered_map<std::string_view, uintptr_t> out;
+        const image_syms& img = image();
+        if (!img.ok) return out;
+        out.reserve(img.count);
+        for (size_t i = 0; i < img.count; ++i) {
+            const Elf64_Sym& s = img.syms[i];
+            if (s.st_value == 0 || s.st_name == 0) continue;
+            out.emplace(std::string_view(img.strs + s.st_name), img.bias + s.st_value);
+        }
+        return out;
+    }();
+    return table;
+}
+
+bool excluded_cached(const char* symbol) {
+    static std::mutex lock;
+    static std::unordered_map<std::string, bool> cache;
+    std::lock_guard<std::mutex> guard(lock);
+    auto it = cache.find(symbol);
+    if (it != cache.end()) return it->second;
+    int   status = 0;
+    char* dem    = abi::__cxa_demangle(symbol, nullptr, nullptr, &status);
+    const bool excluded = augment::augment_should_exclude(dem ? dem : symbol);
+    std::free(dem);
+    cache.emplace(symbol, excluded);
+    return excluded;
+}
+
 } // namespace
 
 void* sym_resolve(const char* symbol) {
     if (!symbol) return nullptr;
 
-    int   status   = 0;
-    char* dem      = abi::__cxa_demangle(symbol, nullptr, nullptr, &status);
-    bool  excluded = augment::augment_should_exclude(dem ? dem : symbol);
-    std::free(dem);
-    if (excluded) return nullptr;
+    if (excluded_cached(symbol)) return nullptr;
 
     const image_syms& img = image();
     if (!img.ok) return nullptr;
+
+    const auto& exact = exact_symbols();
+    if (auto hit = exact.find(std::string_view(symbol)); hit != exact.end())
+        return reinterpret_cast<void*>(hit->second);
 
     for (size_t i = 0; i < img.count; ++i) {
         const Elf64_Sym& s = img.syms[i];
