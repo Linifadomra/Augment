@@ -12,9 +12,26 @@
 
 #include <cstdlib>
 #include <cxxabi.h>
+#include <mutex>
+#include <string>
+#include <unordered_map>
 
 namespace augment::plat {
 namespace {
+
+bool excluded_cached(const char* symbol) {
+    static std::mutex lock;
+    static std::unordered_map<std::string, bool> cache;
+    std::lock_guard<std::mutex> guard(lock);
+    auto it = cache.find(symbol);
+    if (it != cache.end()) return it->second;
+    int   status = 0;
+    char* dem    = abi::__cxa_demangle(symbol, nullptr, nullptr, &status);
+    const bool excluded = augment::augment_should_exclude(dem ? dem : symbol);
+    std::free(dem);
+    cache.emplace(symbol, excluded);
+    return excluded;
+}
 
 bool macho_name_equal(const char* macho, const char* query) {
     if (!macho || !query) return false;
@@ -79,10 +96,7 @@ bool name_matches(const char* itanium, const char* query) {
 #include <mach-o/nlist.h>
 #include <dlfcn.h>
 
-#include <mutex>
-#include <string>
 #include <string_view>
-#include <unordered_map>
 
 namespace augment::plat {
 
@@ -152,20 +166,6 @@ const std::unordered_map<std::string_view, uintptr_t>& exact_symbols() {
         return out;
     }();
     return table;
-}
-
-bool excluded_cached(const char* symbol) {
-    static std::mutex lock;
-    static std::unordered_map<std::string, bool> cache;
-    std::lock_guard<std::mutex> guard(lock);
-    auto it = cache.find(symbol);
-    if (it != cache.end()) return it->second;
-    int   status = 0;
-    char* dem    = abi::__cxa_demangle(symbol, nullptr, nullptr, &status);
-    const bool excluded = augment::augment_should_exclude(dem ? dem : symbol);
-    std::free(dem);
-    cache.emplace(symbol, excluded);
-    return excluded;
 }
 
 } // namespace
@@ -238,10 +238,7 @@ bool image_identity(uint64_t* guid_lo, uint64_t* guid_hi, uint32_t* age) {
 
 #include <cstdio>
 #include <cstdlib>
-#include <mutex>
-#include <string>
 #include <string_view>
-#include <unordered_map>
 
 namespace augment::plat {
 
@@ -318,20 +315,6 @@ const std::unordered_map<std::string_view, uintptr_t>& exact_symbols() {
         return out;
     }();
     return table;
-}
-
-bool excluded_cached(const char* symbol) {
-    static std::mutex lock;
-    static std::unordered_map<std::string, bool> cache;
-    std::lock_guard<std::mutex> guard(lock);
-    auto it = cache.find(symbol);
-    if (it != cache.end()) return it->second;
-    int   status = 0;
-    char* dem    = abi::__cxa_demangle(symbol, nullptr, nullptr, &status);
-    const bool excluded = augment::augment_should_exclude(dem ? dem : symbol);
-    std::free(dem);
-    cache.emplace(symbol, excluded);
-    return excluded;
 }
 
 } // namespace
