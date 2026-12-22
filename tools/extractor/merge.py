@@ -1,5 +1,6 @@
 from __future__ import annotations
 import subprocess
+from concurrent.futures import ThreadPoolExecutor
 from typing import Dict, List, Optional
 import re
 
@@ -185,11 +186,16 @@ def _demangle_batch(mangled: List[str]) -> Dict[str, str]:
         try:
             mapping: Dict[str, str] = {}
             ok = True
-            for chunk in _chunks_by_length(mangled, CHUNK_CHAR_LIMIT):
-                result = subprocess.run(
-                    [binary, *chunk],
-                    capture_output=True, text=True, timeout=60,
-                )
+            chunks = list(_chunks_by_length(mangled, CHUNK_CHAR_LIMIT))
+            with ThreadPoolExecutor() as pool:
+                results = list(pool.map(
+                    lambda chunk: subprocess.run(
+                        [binary, *chunk],
+                        capture_output=True, text=True, encoding="utf-8", timeout=60,
+                    ),
+                    chunks,
+                ))
+            for chunk, result in zip(chunks, results):
                 lines = result.stdout.splitlines()
                 if len(lines) != len(chunk):
                     ok = False
