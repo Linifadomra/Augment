@@ -5,15 +5,16 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
 
-find_package(LLVM 19.1 REQUIRED CONFIG)
+find_package(LLVM REQUIRED CONFIG)
+if(LLVM_VERSION_MAJOR LESS 19)
+    message(FATAL_ERROR "augment-debug-reader needs LLVM 19 or newer, found ${LLVM_VERSION} in ${LLVM_DIR}")
+endif()
 find_package(Threads REQUIRED)
 
 add_executable(augment-debug-reader
     main.cpp
+    dwarf.cpp
     pdb.cpp
-    walk.cpp
-    replay.cpp
-    text_rules.cpp
 )
 
 set_target_properties(augment-debug-reader PROPERTIES
