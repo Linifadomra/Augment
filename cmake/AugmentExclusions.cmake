@@ -90,16 +90,6 @@ function(augment_get_exclusion_flags out_var)
     set(${out_var} "${_flags}" PARENT_SCOPE)
 endfunction()
 
-function(_augment_write_if_changed path content)
-    if(EXISTS "${path}")
-        file(READ "${path}" _existing)
-        if(_existing STREQUAL content)
-            return()
-        endif()
-    endif()
-    file(WRITE "${path}" "${content}")
-endfunction()
-
 function(augment_generate_exclusions)
     cmake_parse_arguments(AGE "" "TARGET" "" ${ARGN})
 
@@ -117,8 +107,8 @@ function(augment_generate_exclusions)
 
     list(JOIN AUGMENT_PREFIX_EXCLUSIONS "\n" _prefix_content)
     list(JOIN AUGMENT_SUBSTR_EXCLUSIONS "\n" _substr_content)
-    _augment_write_if_changed("${_prefix_file}" "${_prefix_content}\n")
-    _augment_write_if_changed("${_substr_file}" "${_substr_content}\n")
+    file(CONFIGURE OUTPUT "${_prefix_file}" CONTENT "${_prefix_content}\n" @ONLY)
+    file(CONFIGURE OUTPUT "${_substr_file}" CONTENT "${_substr_content}\n" @ONLY)
 
     add_custom_command(
         OUTPUT  "${_out_header}"

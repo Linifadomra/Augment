@@ -10,6 +10,7 @@ import sys
 from typing import Dict, Iterator, Optional, TextIO, Union
 
 from extractor.binary.interface import DebugInfoBackend
+from extractor.binary.reader import run_reader
 
 _DWARFDUMP = shutil.which("llvm-dwarfdump") or shutil.which("dwarfdump")
 
@@ -219,7 +220,12 @@ def _parse_dwarf_types_stream(lines: Iterator[str]) -> Dict[str, Dict]:
 class DwarfBackend(DebugInfoBackend):
     name = "dwarf"
 
+    def __init__(self, reader: Optional[str] = None) -> None:
+        self._reader = reader
+
     def extract_rvas(self, binary_path: str) -> Dict[str, int]:
+        if self._reader:
+            return run_reader(self._reader, binary_path)["rvas"] or _extract_rvas_nm(binary_path)
         if not _DWARFDUMP:
             sys.exit("dwarf backend: requires llvm-dwarfdump or dwarfdump")
 
@@ -307,6 +313,8 @@ class DwarfBackend(DebugInfoBackend):
         return result
 
     def extract_struct_layouts(self, binary_path: str) -> Dict[str, Dict]:
+        if self._reader:
+            return run_reader(self._reader, binary_path)["structs"]
         if not _DWARFDUMP:
             return {}
         proc = subprocess.Popen(

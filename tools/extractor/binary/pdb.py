@@ -11,6 +11,7 @@ import sys
 from typing import Dict, Optional, Tuple
 
 from extractor.binary.interface import DebugInfoBackend
+from extractor.binary.reader import run_reader
 
 def _find_pdbutil() -> str | None:
     found = shutil.which("llvm-pdbutil")
@@ -564,7 +565,12 @@ def _parse_function_signatures(
 class PdbBackend(DebugInfoBackend):
     name = "pdb"
 
+    def __init__(self, reader: Optional[str] = None) -> None:
+        self._reader = reader
+
     def extract_rvas(self, binary_path: str) -> Dict[str, int]:
+        if self._reader:
+            return run_reader(self._reader, "--pdb", binary_path)["rvas"]
         if not _PDBUTIL:
             sys.exit(
                 "pdb backend: llvm-pdbutil not found on PATH.\n"
