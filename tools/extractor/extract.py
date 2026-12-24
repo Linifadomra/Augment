@@ -329,7 +329,8 @@ def _collect_struct_views(manifest: Dict) -> set[str]:
 def _inject_missing_structs(structs: List[dict], layouts: Dict[str, dict], views: set[str]) -> int:
     existing = {s.get("name") for s in structs}
     added = 0
-    for name in sorted(views):
+    pending = sorted(views)
+    for name in pending:
         if not name or name in existing:
             continue
         lay = layouts.get(name)
@@ -342,6 +343,8 @@ def _inject_missing_structs(structs: List[dict], layouts: Dict[str, dict], views
                 continue
             kind = _layout_field_kind(entry)
             view = entry.get("view", "") if isinstance(entry, dict) else ""
+            if kind.startswith("struct:"):
+                pending.append(view)
             field = {
                 "name": fname,
                 "offset": off,
@@ -357,6 +360,7 @@ def _inject_missing_structs(structs: List[dict], layouts: Dict[str, dict], views
             "size": lay.get("size") or 0,
             "fields": fields_out,
         })
+        existing.add(name)
         added += 1
     return added
 
@@ -452,7 +456,7 @@ def phase2(
     out.parent.mkdir(parents=True, exist_ok=True)
     json_path = out.with_suffix(".json")
     with open(json_path, "w", encoding="utf-8") as f:
-        json.dump(manifest, f)
+        f.write(json.dumps(manifest))
     with open(out, "wb") as f:
         f.write(pack(manifest))
 
