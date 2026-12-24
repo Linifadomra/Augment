@@ -1,8 +1,3 @@
-// Augment Copyright (C) 2026 Liam
-//
-// Licensed under the MIT License.
-// See LICENSE for details.
-
 #pragma once
 
 #include <cstdint>

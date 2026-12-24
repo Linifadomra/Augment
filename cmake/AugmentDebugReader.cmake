@@ -1,4 +1,4 @@
-set(AUGMENT_HOST_LLVM_DIR "" CACHE PATH "LLVMConfig.cmake directory of an LLVM 19 for the build machine, used when cross-compiling")
+set(AUGMENT_HOST_LLVM_DIR "" CACHE PATH "LLVMConfig.cmake directory of an LLVM 19 or newer for the build machine, used when cross-compiling")
 
 function(augment_debug_reader out_var)
     set(${out_var} "" PARENT_SCOPE)
@@ -13,13 +13,14 @@ function(augment_debug_reader out_var)
         endif()
         set(_llvm_dir "${AUGMENT_HOST_LLVM_DIR}")
     else()
-        find_program(_llvm_config NAMES llvm-config-19 llvm-config NO_CACHE)
+        find_program(_llvm_config NAMES llvm-config-19 llvm-config
+            HINTS /opt/homebrew/opt/llvm/bin /usr/local/opt/llvm/bin NO_CACHE)
         if(_llvm_config)
             execute_process(COMMAND "${_llvm_config}" --version OUTPUT_VARIABLE _llvm_version OUTPUT_STRIP_TRAILING_WHITESPACE)
             execute_process(COMMAND "${_llvm_config}" --cmakedir OUTPUT_VARIABLE _llvm_dir OUTPUT_STRIP_TRAILING_WHITESPACE)
         endif()
-        if(NOT _llvm_version MATCHES "^19\\." OR NOT EXISTS "${_llvm_dir}/LLVMConfig.cmake")
-            message(STATUS "augment: no LLVM 19 development files, phase2 reads debug info through the llvm tools")
+        if(NOT _llvm_version VERSION_GREATER_EQUAL 19 OR NOT EXISTS "${_llvm_dir}/LLVMConfig.cmake")
+            message(STATUS "augment: no LLVM 19 or newer development files, phase2 reads debug info through the llvm tools")
             return()
         endif()
     endif()
@@ -47,14 +48,10 @@ function(augment_debug_reader out_var)
             DEPENDS
                 "${_src}/CMakeLists.txt"
                 "${_src}/main.cpp"
+                "${_src}/symbols.hpp"
+                "${_src}/dwarf.cpp"
                 "${_src}/pdb.cpp"
                 "${_src}/pdb.hpp"
-                "${_src}/walk.cpp"
-                "${_src}/walk.hpp"
-                "${_src}/replay.cpp"
-                "${_src}/replay.hpp"
-                "${_src}/text_rules.cpp"
-                "${_src}/text_rules.hpp"
             COMMENT "augment: building augment-debug-reader"
             VERBATIM
         )
