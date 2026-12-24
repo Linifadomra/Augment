@@ -19,8 +19,10 @@ except ImportError:  # pragma: no cover
     raise ImportError("walker requires the libclang Python bindings: pip install libclang")
 
 import subprocess as _sp
+from functools import lru_cache
 from pathlib import Path
 
+@lru_cache(maxsize=None)
 def _resource_dir() -> str:
     try:
         return _sp.run(
@@ -68,6 +70,11 @@ def set_project_root(path: str) -> None:
     _PROJECT_ROOT = Path(path).resolve()
 
 
+@lru_cache(maxsize=None)
+def _resolve(file: str) -> Path:
+    return Path(file).resolve()
+
+
 def _is_system_cursor(cursor: _cx.Cursor) -> bool:
     f = cursor.location.file
     if not f:
@@ -78,7 +85,7 @@ def _is_system_cursor(cursor: _cx.Cursor) -> bool:
     except AttributeError:
         pass
     try:
-        file_resolved = Path(f.name).resolve()
+        file_resolved = _resolve(f.name)
     except (ValueError, OSError):
         return True
 
@@ -233,6 +240,7 @@ def walk(
                       _cx.CursorKind.DESTRUCTOR):
             _visit_function(cursor, functions, seen_functions)
 
+            return
         elif kind == _cx.CursorKind.ENUM_DECL:
             _visit_enum(cursor, enums, seen_enums)
 
@@ -243,7 +251,8 @@ def walk(
             visit(child)
 
     for child in tu.cursor.get_children():
-        visit(child)
+        if not _is_system_cursor(child):
+            visit(child)
 
     return {
         "structs":   structs,
