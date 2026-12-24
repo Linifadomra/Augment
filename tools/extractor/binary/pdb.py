@@ -4,7 +4,6 @@ extractor/binary/pdb.py
 from __future__ import annotations
 
 import glob
-import json
 import re
 import shutil
 import subprocess
@@ -12,6 +11,7 @@ import sys
 from typing import Dict, Optional, Tuple
 
 from extractor.binary.interface import DebugInfoBackend
+from extractor.binary.reader import run_reader
 
 def _find_pdbutil() -> str | None:
     found = shutil.which("llvm-pdbutil")
@@ -570,19 +570,7 @@ class PdbBackend(DebugInfoBackend):
 
     def extract_rvas(self, binary_path: str) -> Dict[str, int]:
         if self._reader:
-            proc = subprocess.run(
-                [self._reader, "--pdb", binary_path],
-                capture_output=True,
-                text=True,
-                encoding="utf-8",
-                check=False,
-            )
-            if proc.returncode != 0:
-                sys.exit(f"pdb backend: {self._reader} failed: {proc.stderr.strip()}")
-            try:
-                return json.loads(proc.stdout)["rvas"]
-            except (ValueError, KeyError) as e:
-                sys.exit(f"pdb backend: {self._reader} printed no usable result: {e}")
+            return run_reader(self._reader, "--pdb", binary_path)["rvas"]
         if not _PDBUTIL:
             sys.exit(
                 "pdb backend: llvm-pdbutil not found on PATH.\n"
