@@ -99,7 +99,7 @@ class Symbol:
 
         self.params          = [Param(c) for c in cursor.get_arguments()]
         self.return_type     = cursor.result_type.spelling
-        self.is_member       = cursor.kind == clang.CursorKind.CXX_METHOD
+        self.is_member       = cursor.kind == clang.CursorKind.CXX_METHOD and not cursor.is_static_method()
         self.is_const_method = bool(cursor.is_const_method()) if self.is_member else False
         self.source_file     = tu_path
         self.line            = cursor.location.line

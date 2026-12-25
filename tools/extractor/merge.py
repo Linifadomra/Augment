@@ -1,4 +1,5 @@
 from __future__ import annotations
+import ctypes
 import subprocess
 from typing import Dict, List, Optional
 import re
@@ -107,6 +108,21 @@ def _clean_flat(demangled: str) -> str:
 
 def _normalize_for_matching(name: str) -> str:
     return name.replace("::", "").replace("_", "").replace(" ", "").strip()
+
+
+def _params(name: str, dm_cache: Dict[str, str]) -> str:
+    demangled = dm_cache.get(name, name)
+    if name.startswith("?"):
+        no_keywords, no_class_tags = 0x2, 0x8000
+        buf = ctypes.create_string_buffer(4096)
+        ctypes.windll.dbghelp.UnDecorateSymbolName(
+            name.encode(), buf, len(buf), no_keywords | no_class_tags
+        )
+        demangled = buf.value.decode()
+    _, paren, params = demangled.replace(" ", "").partition("(")
+    params = re.sub(r"\*const(?=[,)])", "*", params)
+    return (paren + params).replace("(void)", "()")
+
 
 def merge(
     ast: Dict[str, List[dict]],
@@ -296,8 +312,12 @@ def _merge_functions(
         if rva_int is None and mangled:
             try:
                 clean = _normalize_for_matching(_clean_flat(dm_cache.get(mangled, mangled)))
-                if clean in clean_rva_lookup:
-                    cand_key, cand_rva = clean_rva_lookup[clean][0]
+                candidates = clean_rva_lookup.get(clean, [])
+                if len({rva for _, rva in candidates}) > 1:
+                    params = _params(mangled, dm_cache)
+                    candidates = [c for c in candidates if _params(c[0], dm_cache) == params]
+                if candidates:
+                    cand_key, cand_rva = candidates[0]
                     if cand_key not in exact_claimed:
                         used_key, rva_int = cand_key, cand_rva
             except Exception:
