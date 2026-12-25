@@ -300,7 +300,7 @@ def _parse_function_rvas(text: str, section_map: Dict[int, int]) -> Dict[str, in
             kind = m.group(1)
             raw_name = m.group(2)
             name = raw_name.strip(" `\r\n") if raw_name else ""
-            if kind in _PROC_KINDS:
+            if kind in _PROC_KINDS or kind == "S_PUB32":
                 current_name = name if name else None
             else:
                 current_name = None
@@ -310,7 +310,7 @@ def _parse_function_rvas(text: str, section_map: Dict[int, int]) -> Dict[str, in
             m = _ADDR_RE.search(line)
             if m:
                 rva = _resolve_rva(m.group(1), m.group(2), section_map)
-                if rva is not None:
+                if rva is not None and (kind != "S_PUB32" or "function" in line):
                     # best-pick: keep the highest RVA for duplicates
                     if current_name not in result or rva > result[current_name]:
                         result[current_name] = rva
@@ -574,7 +574,7 @@ class PdbBackend(DebugInfoBackend):
             )
 
         result = subprocess.run(
-            [_PDBUTIL, "dump", "-symbols", "-section-headers", binary_path],
+            [_PDBUTIL, "dump", "-symbols", "-publics", "-section-headers", binary_path],
             capture_output=True,
             text=True,
             encoding="utf-8",
