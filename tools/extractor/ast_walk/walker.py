@@ -399,7 +399,7 @@ def _visit_function(cursor: _cx.Cursor, out: list, seen: set) -> None:
         _cx.CursorKind.CXX_METHOD,
         _cx.CursorKind.CONSTRUCTOR,
         _cx.CursorKind.DESTRUCTOR,
-    )
+    ) and not cursor.is_static_method()
 
     self_view: Optional[str] = None
     if member:
