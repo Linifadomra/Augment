@@ -58,7 +58,7 @@ _REC_START_RE = re.compile(r'^\s*(0x[0-9A-Fa-f]+)\s*\|\s*LF_(\w+)\b(.*)')
 _NAME_RE      = re.compile(r'`([^`]+)`')
 _FIELDLIST_RE = re.compile(r'field list:\s*(0x[0-9A-Fa-f]+|<no type>)')
 _SIZEOF_RE    = re.compile(r'sizeof\s+(\d+)')
-_MEMBER_RE    = re.compile(r'-\s*LF_MEMBER\s*\[name = `(.+?)`,.*?\boffset = (-?\d+)')
+_MEMBER_RE    = re.compile(r'-\s*LF_MEMBER\s*\[name = `(.+?)`, Type = (0x[0-9A-Fa-f]+).*?\boffset = (-?\d+)')
 _BCLASS_RE    = re.compile(r'type\s*=\s*(0x[0-9A-Fa-f]+),\s*offset\s*=\s*(\d+)')
 _INDEX_RE     = re.compile(r'-\s*LF_INDEX\s+continuation\s*=\s*(0x[0-9A-Fa-f]+)')
 _SYM_TYPE_RE  = re.compile(r'\btype\s*=\s*`?(0x[0-9A-Fa-f]+)')
@@ -97,7 +97,7 @@ def _normalize_type_id(type_id: str) -> str:
 
 
 def _resolve_fieldlist(fid, fieldlists):
-    members: Dict[str, int] = {}
+    members: Dict[str, Tuple[int, str]] = {}
     bases = []
     seen = set()
     while fid and fid not in seen:
@@ -114,7 +114,7 @@ def _resolve_fieldlist(fid, fieldlists):
 
 
 def _resolve_layouts(classes, fieldlists, id_to_name, by_name) -> Dict[str, Dict]:
-    chosen: Dict[str, Tuple[dict, Dict[str, int], list]] = {}
+    chosen: Dict[str, Tuple[dict, Dict[str, Tuple[int, str]], list]] = {}
     for name, ids in by_name.items():
         best = None
         best_count = -1
@@ -130,7 +130,7 @@ def _resolve_layouts(classes, fieldlists, id_to_name, by_name) -> Dict[str, Dict
         if best is not None:
             chosen[name] = best
 
-    memo: Dict[str, Dict[str, int]] = {}
+    memo: Dict[str, Dict[str, Tuple[int, str]]] = {}
     visiting: set = set()
 
     def flatten(name):
@@ -147,9 +147,9 @@ def _resolve_layouts(classes, fieldlists, id_to_name, by_name) -> Dict[str, Dict
             bname = id_to_name.get(bid)
             if not bname:
                 continue
-            for n, o in flatten(bname).items():
+            for n, (o, t) in flatten(bname).items():
                 if n not in flat:
-                    flat[n] = o + boff
+                    flat[n] = (o + boff, t)
         visiting.discard(name)
         memo[name] = flat
         return flat
@@ -212,7 +212,7 @@ def _parse_types_stream(lines) -> Dict[str, Dict]:
             if mm:
                 name = mm.group(1)
                 if name not in cur["members"]:
-                    cur["members"][name] = int(mm.group(2))
+                    cur["members"][name] = (int(mm.group(3)), mm.group(2))
                 continue
             if '- LF_BCLASS' in line:
                 pending_base = True
@@ -409,18 +409,20 @@ def _resolve_codeview_type(
                 "name": name,
                 "view": name if name and name != "void" else None,
             }
-    elif kind in {"MODIFIER", "ALIAS"}:
+    elif kind in {"MODIFIER", "ALIAS", "BITFIELD"}:
         target = _record_ref(
             record,
-            "modified type" if kind == "MODIFIER" else "underlying type",
+            "referent" if kind == "MODIFIER" else "underlying type",
         )
-        target = target or (_record_ref(record, "type") if kind == "ALIAS" else None)
+        target = target or _record_ref(record, "type")
         if target:
             return _resolve_codeview_type(target, type_records, seen)
     elif kind in {"CLASS", "STRUCTURE", "UNION"}:
         name = _record_name(record)
         if name:
             return {"kind": f"struct:{name}", "name": name, "view": name}
+    elif kind == "ARRAY":
+        return {"kind": "array", "name": None, "view": None}
     elif kind == "ENUM":
         target = _record_ref(record, "underlying type")
         if target:
@@ -663,4 +665,10 @@ class PdbBackend(DebugInfoBackend):
         finally:
             proc.stdout.close()
             proc.wait()
+        records = _dump_type_records(binary_path)
+        for layout in layouts.values():
+            layout["fields"] = {
+                name: {**_resolve_codeview_type(type_id, records), "offset": offset}
+                for name, (offset, type_id) in layout["fields"].items()
+            }
         return layouts
