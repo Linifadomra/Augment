@@ -9,6 +9,7 @@
 
 #include <string>
 #include <vector>
+#include <map>
 #include <set>
 #include <functional>
 #include <cstring>
@@ -60,16 +61,27 @@ extern "C" AUGMENT_API int augment_manifest_load(const char* path) {
     if (!r.load(path)) return 0;
     int n = 0;
     std::set<std::string> registered;
+    std::map<std::string, uint32_t> sizes = {
+        {"i8", 1},  {"u8", 1},  {"i16", 2}, {"u16", 2}, {"i32", 4}, {"u32", 4},
+        {"f32", 4}, {"i64", 8}, {"u64", 8}, {"f64", 8}, {"ptr", 8},
+    };
     std::function<void(const char*)> ensure_struct = [&](const char* kind) {
         if (std::strncmp(kind, "struct:", 7) != 0) return;
         std::string name = kind + 7;
         if (!registered.insert(name).second) return;
-        std::vector<std::string> mk;
-        r.each_field(name.c_str(),
-            [&](const FieldView& fv){ mk.emplace_back(fv.kind); });
-        for (auto& k : mk) ensure_struct(k.c_str());
+        std::map<uint32_t, const char*> members;
+        r.each_field(name.c_str(), [&](const FieldView& fv) {
+            ensure_struct(fv.kind);
+            const char*& widest = members[fv.offset];
+            if (!widest || sizes[fv.kind] > sizes[widest]) widest = fv.kind;
+        });
         std::vector<const char*> mp;
-        for (auto& s : mk) mp.push_back(s.c_str());
+        uint32_t& end = sizes[kind];
+        for (auto& [offset, member] : members) {
+            if (offset < end) continue;
+            mp.push_back(member);
+            end = offset + sizes[member];
+        }
         augment_register_struct(name.c_str(), mp.data(), (unsigned)mp.size());
     };
     r.each_function([&](const char* flat, const FuncView& fv) {
