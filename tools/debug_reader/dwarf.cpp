@@ -96,7 +96,7 @@ bool is_named_compound(const DWARFDie& die) {
     case dw::DW_TAG_class_type:
     case dw::DW_TAG_structure_type:
     case dw::DW_TAG_union_type:
-        return number(die, dw::DW_AT_byte_size) && !is_anonymous(name_of(die));
+        return !is_anonymous(name_of(die));
     default:
         return false;
     }
@@ -121,6 +121,12 @@ Kind pointer_kind(std::string name) {
     return {"ptr", name};
 }
 
+std::string sized_kind(const std::string& kind, uint64_t size) {
+    if (size == 8 && kind == "i32") return "i64";
+    if (size == 8 && kind == "u32") return "u64";
+    return kind;
+}
+
 Kind kind_of(const DWARFDie& type) {
     if (!type) return {"void", ""};
 
@@ -130,7 +136,7 @@ Kind kind_of(const DWARFDie& type) {
     if (is_pointer(name)) return pointer_kind(name);
 
     const auto primitive = primitives.find(name);
-    if (primitive != primitives.end()) return {primitive->second, ""};
+    if (primitive != primitives.end()) return {sized_kind(primitive->second, number(type, dw::DW_AT_byte_size)), ""};
     if (is_named_compound(type)) return {"struct:" + name_of(type), name_of(type)};
 
     switch (type.getTag()) {
@@ -177,7 +183,7 @@ Compound read_compound(const DWARFDie& die) {
 void visit(const DWARFDie& die, Unit& unit) {
     if (die.getTag() == dw::DW_TAG_subprogram) unit.functions.push_back(read_function(die));
     for (const DWARFDie& child : die.children()) visit(child, unit);
-    if (is_named_compound(die)) unit.compounds.push_back(read_compound(die));
+    if (is_named_compound(die) && number(die, dw::DW_AT_byte_size)) unit.compounds.push_back(read_compound(die));
 }
 
 class RvaTable {
