@@ -15,6 +15,7 @@
 #include <llvm/DebugInfo/PDB/Native/NativeSession.h>
 #include <llvm/DebugInfo/PDB/Native/PDBFile.h>
 #include <llvm/DebugInfo/PDB/Native/RawConstants.h>
+#include <llvm/DebugInfo/PDB/Native/SymbolStream.h>
 #include <llvm/DebugInfo/PDB/PDB.h>
 #include <llvm/Object/COFF.h>
 #include <llvm/Support/BinaryStreamReader.h>
@@ -68,6 +69,11 @@ void read_sections(const std::string& path, llvm::pdb::PDBFile& file, llvm::pdb:
     for (size_t i = 0; i < headers.size(); ++i) section_va[i] = headers[i].VirtualAddress;
 }
 
+uint64_t rva_at(const std::vector<uint32_t>& section_va, uint16_t segment, uint32_t offset) {
+    if (segment == 0 || segment > section_va.size()) return 0;
+    return uint64_t{section_va[segment - 1]} + offset;
+}
+
 class ProcTable {
 public:
     void add(const std::string& name, uint64_t rva) {
@@ -80,12 +86,36 @@ public:
         }
     }
 
+    void add_missing(const std::string& name, uint64_t rva) {
+        if (m_index.emplace(name, m_entries.size()).second) m_entries.emplace_back(name, rva);
+    }
+
     std::vector<std::pair<std::string, uint64_t>> take() { return std::move(m_entries); }
 
 private:
     std::vector<std::pair<std::string, uint64_t>> m_entries;
     std::unordered_map<std::string, size_t>       m_index;
 };
+
+void read_publics(const std::string& path, llvm::pdb::PDBFile& file, const std::vector<uint32_t>& section_va,
+                  ProcTable& table) {
+    llvm::Expected<llvm::pdb::SymbolStream&> symbols = file.getPDBSymbolStream();
+    if (!symbols) fail(path, symbols.takeError());
+
+    bool had_error = false;
+    for (const cv::CVSymbol& symbol : symbols->getSymbols(&had_error)) {
+        if (symbol.kind() != cv::S_PUB32) continue;
+        llvm::Expected<cv::PublicSym32> entry = cv::SymbolDeserializer::deserializeAs<cv::PublicSym32>(symbol);
+        if (!entry) {
+            warn(path, "skipping public symbol", entry.takeError());
+            continue;
+        }
+        const bool     is_function = (entry->Flags & cv::PublicSymFlags::Function) != cv::PublicSymFlags::None;
+        const uint64_t rva         = rva_at(section_va, entry->Segment, entry->Offset);
+        if (is_function && rva != 0) table.add_missing(entry->Name.str(), rva);
+    }
+    if (had_error) llvm::errs() << "augment-debug-reader: " << path << ": public symbols end in an unreadable record\n";
+}
 
 } // namespace
 
@@ -125,14 +155,14 @@ std::vector<std::pair<std::string, uint64_t>> read_rvas(const std::string& path)
             }
 
             const std::string name = proc->Name.trim(" `\r\n").str();
-            if (name.empty() || proc->Segment == 0 || proc->Segment > section_va.size()) continue;
-            const uint64_t rva = uint64_t{section_va[proc->Segment - 1]} + proc->CodeOffset;
-            if (rva != 0) table.add(name, rva);
+            const uint64_t    rva  = rva_at(section_va, proc->Segment, proc->CodeOffset);
+            if (!name.empty() && rva != 0) table.add(name, rva);
         }
         if (had_error)
             llvm::errs() << "augment-debug-reader: " << path << ": symbols of " << module.getModuleName()
                          << " end in an unreadable record\n";
     }
+    read_publics(path, file, section_va, table);
     return table.take();
 }
 

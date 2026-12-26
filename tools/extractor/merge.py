@@ -296,9 +296,11 @@ def _merge_functions(
 
         if rva_int is None and mangled:
             try:
-                clean = _normalize_for_matching(_clean_flat(dm_cache.get(mangled, mangled)))
+                flat = _clean_flat(dm_cache.get(mangled, mangled))
+                clean = _normalize_for_matching(flat)
                 if clean in clean_rva_lookup:
-                    cand_key, cand_rva = clean_rva_lookup[clean][0]
+                    found = clean_rva_lookup[clean]
+                    cand_key, cand_rva = next((c for c in found if _clean_flat(c[0]) == flat), found[0])
                     if cand_key not in exact_claimed:
                         used_key, rva_int = cand_key, cand_rva
             except Exception:
