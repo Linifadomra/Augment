@@ -191,6 +191,9 @@ def _parse_dwarf_types_stream(lines: Iterator[str]) -> Dict[str, Dict]:
                 flush_member()
             continue
 
+        if state == "none":
+            continue
+
         attr_m = _ATTR_RE.match(line)
         if not attr_m:
             continue

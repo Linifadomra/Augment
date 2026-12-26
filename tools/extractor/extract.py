@@ -36,6 +36,7 @@ import argparse
 import json
 import os
 import sys
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 from typing import Dict, Optional, Tuple, List
 
@@ -404,6 +405,8 @@ def phase2(
             )
         signatures = backend.extract_function_signatures(binary_path)
         log.info("got %d PDB function signatures", len(signatures))
+    pool = ProcessPoolExecutor(max_workers=1)
+    layouts_job = pool.submit(backend.extract_struct_layouts, binary_path)
     rva_map = backend.extract_rvas(binary_path)
     log.info("got %d RVA entries", len(rva_map))
 
@@ -412,7 +415,8 @@ def phase2(
                      exclude_substrs=exclude_substrs,
                      pdb_signatures=signatures)
 
-    struct_layouts = backend.extract_struct_layouts(binary_path)
+    struct_layouts = layouts_job.result()
+    pool.shutdown()
     if struct_layouts:
         stats = _apply_struct_layouts(manifest["structs"], struct_layouts)
         added = _inject_missing_structs(

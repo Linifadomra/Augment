@@ -141,7 +141,7 @@ def merge(
     }
 
 
-CHUNK_CHAR_LIMIT = 24000
+CHUNK_CHAR_LIMIT = 1_000_000
 
 
 def _chunks_by_length(items, limit):
@@ -187,8 +187,9 @@ def _demangle_batch(mangled: List[str]) -> Dict[str, str]:
             ok = True
             for chunk in _chunks_by_length(mangled, CHUNK_CHAR_LIMIT):
                 result = subprocess.run(
-                    [binary, *chunk],
-                    capture_output=True, text=True, timeout=60,
+                    [binary],
+                    input="\n".join(chunk) + "\n",
+                    capture_output=True, text=True, encoding="utf-8", timeout=60,
                 )
                 lines = result.stdout.splitlines()
                 if len(lines) != len(chunk):
