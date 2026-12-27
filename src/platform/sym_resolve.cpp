@@ -375,6 +375,8 @@ uint64_t func_gap(void* target) {
 #include <windows.h>
 #include <dbghelp.h>
 
+#include "augment/manifest_internal.hpp"
+
 #include <mutex>
 #include <string>
 #include <unordered_map>
@@ -441,6 +443,10 @@ void* sym_resolve(const char* symbol) {
     const image_syms& img = image();
     if (!symbol || !img.ok)
         return nullptr;
+
+    const uint64_t rva = manifest::global_reader().rva_of(symbol);
+    if (rva && manifest::rva_fallback_allowed())
+        return reinterpret_cast<void*>(img.base + rva);
 
     static std::unordered_map<std::string, void*> s_resolveCache;
     static std::mutex s_resolveCacheMutex;
