@@ -289,6 +289,8 @@ const char* Registry::inspect(const char* symbol) {
     return m_inspect_buf.c_str();
 }
 
+} // namespace augment
+
 // C API
 
 extern "C" {
@@ -333,7 +335,7 @@ int augment_hook_ptr(void* target, void* replacement, void** out_original) {
     }
 
     void* orig = nullptr;
-    if (!plat::hook_install(target, replacement, &orig)) {
+    if (!augment::plat::hook_install(target, replacement, &orig)) {
         augment_log("augment", "hook_install failed for ptr %p", target);
         return 0;
     }
@@ -347,7 +349,7 @@ int augment_unhook_ptr(void* target) {
     std::lock_guard g(ptr_mutex);
     auto it = ptr_hooks.find(target);
     if (it == ptr_hooks.end()) return 0;
-    plat::hook_remove(target);
+    augment::plat::hook_remove(target);
     ptr_hooks.erase(it);
     return 1;
 }
@@ -377,5 +379,3 @@ void* augment_resolve(const char* symbol) {
 }
 
 } // extern "C"
-
-} // namespace augment

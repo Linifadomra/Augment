@@ -88,7 +88,7 @@ typedef struct AugmentContract {
  * @brief Options used when registering a hook.
  */
 typedef struct AugmentRegOpts {
-    int             priority;   ///< Execution order relative to other hooks (lower runs first)
+    int             priority;   ///< Execution order relative to other hooks (higher runs first)
     const char*     tag;        ///< Human-readable label for logs / debug
     const char*     augment_id; ///< Unique identifier for this hook registration
     AugmentContract contract;   ///< Declared read/write/affects surface, for conflict detection
@@ -411,6 +411,22 @@ AUGMENT_API const char* augment_fn_mangled(const char* flat, int i);
  * @return     Source location string, or empty string if unavailable.
  */
 AUGMENT_API const char* augment_fn_loc(const char* flat, int i);
+
+/**
+ * @brief Returns whether a mangled function name exists in the manifest.
+ *
+ * @param mangled Mangled function name.
+ * @return        1 if found, 0 otherwise.
+ */
+AUGMENT_API int augment_fn_exists(const char* mangled);
+
+/**
+ * @brief Returns the source location of a function by mangled name.
+ *
+ * @param mangled Mangled function name.
+ * @return        Source location string, or empty string if unavailable.
+ */
+AUGMENT_API const char* augment_fn_loc_mangled(const char* mangled);
 
 /**
  * @brief Resolves a flat name plus signature to a mangled name.

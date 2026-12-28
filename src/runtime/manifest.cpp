@@ -157,6 +157,7 @@ bool Reader::func_at(const char* flat, uint32_t i, FuncView* out) const {
 }
 
 bool Reader::func_by_mangled(const char* mangled, FuncView* out) const {
+    if (!mangled || !out) return false;
     auto it = m_flat_of.find(mangled);
     if (it == m_flat_of.end()) return false;
     std::vector<const uint8_t*> recs; records(0, it->second.c_str(), recs);
