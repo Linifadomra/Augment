@@ -42,45 +42,23 @@ Checks:
 """
 from __future__ import annotations
 
+import tempfile
+from pathlib import Path
 from typing import List
 
 import pytest
 
 pytest.importorskip("clang.cindex", reason="libclang not installed")
-import clang.cindex as _cx
 
 from extractor.ast_walk.walker import walk
 
 _FLAGS = ["-std=c++17", "-x", "c++"]
-_FAKE_PATH = "/fake/test.cpp"
 
 def _walk(source: str, flags: List[str] = _FLAGS) -> dict:
-    idx = _cx.Index.create()
-    tu = idx.parse(
-        _FAKE_PATH,
-        args=flags,
-        unsaved_files=[(_FAKE_PATH, source)],
-        options=(
-            _cx.TranslationUnit.PARSE_DETAILED_PROCESSING_RECORD
-            | _cx.TranslationUnit.PARSE_SKIP_FUNCTION_BODIES
-        ),
-    )
-    # Re-use walker internals by calling walk() through the public API,
-    # but since walk() calls index.parse() internally we replicate the
-    # unsaved_files trick by monkey-patching Index.parse.
-    import unittest.mock as mock
-
-    original_parse = _cx.Index.parse
-
-    def _patched_parse(self, path, args=None, unsaved_files=None, options=0):
-        return original_parse(
-            self, path, args=args,
-            unsaved_files=[(_FAKE_PATH, source)],
-            options=options,
-        )
-
-    with mock.patch.object(_cx.Index, "parse", _patched_parse):
-        return walk(_FAKE_PATH, flags)
+    with tempfile.TemporaryDirectory() as folder:
+        path = Path(folder) / "test.cpp"
+        path.write_text(source)
+        return walk(str(path), flags)
 
 def test_struct_basic():
     result = _walk("struct Foo { int x; float y; };")
