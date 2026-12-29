@@ -42,6 +42,7 @@ Checks:
 """
 from __future__ import annotations
 
+import ctypes
 import tempfile
 from pathlib import Path
 from typing import List
@@ -80,6 +81,17 @@ def test_struct_field_pointer_kind():
     result = _walk("struct S { int* p; };")
     s = next(s for s in result["structs"] if s["name"] == "S")
     assert s["fields"][0]["kind"] == "ptr"
+
+def test_struct_field_enum_kind():
+    result = _walk("enum E { A = -1, B }; enum F : unsigned char { C }; typedef E G; struct S { E e; F f; G g; };")
+    s = next(s for s in result["structs"] if s["name"] == "S")
+    assert [f["kind"] for f in s["fields"]] == ["i32", "u8", "i32"]
+
+def test_struct_field_long_kind():
+    result = _walk("typedef signed long s64; struct S { s64 a; unsigned long b; long long c; };")
+    s = next(s for s in result["structs"] if s["name"] == "S")
+    bits = ctypes.sizeof(ctypes.c_long) * 8
+    assert [f["kind"] for f in s["fields"]] == [f"i{bits}", f"u{bits}", "i64"]
 
 def test_struct_field_char_array_is_str():
     result = _walk("struct S { char name[32]; };")
