@@ -203,7 +203,8 @@ def _demangle_batch(mangled: List[str]) -> Dict[str, str]:
             ok = True
             for chunk in _chunks_by_length(mangled, CHUNK_CHAR_LIMIT):
                 result = subprocess.run(
-                    [binary, *chunk],
+                    [binary],
+                    input="\n".join(chunk) + "\n",
                     capture_output=True, text=True, timeout=60,
                 )
                 lines = result.stdout.splitlines()
