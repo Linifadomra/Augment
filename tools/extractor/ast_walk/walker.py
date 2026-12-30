@@ -303,6 +303,12 @@ def _type_kind(clang_type: _cx.Type) -> dict:
     if tk in (_cx.TypeKind.TYPEDEF, _cx.TypeKind.ELABORATED):
         return _type_kind(clang_type.get_canonical())
 
+    if tk == _cx.TypeKind.ENUM:
+        return _type_kind(clang_type.get_declaration().enum_type)
+
+    if tk in (_cx.TypeKind.LONG, _cx.TypeKind.ULONG) and clang_type.get_size() == 8:
+        return {"kind": "i64" if tk == _cx.TypeKind.LONG else "u64"}
+
     # named type
     spelling = clang_type.spelling.replace("const ", "").replace("volatile ", "").strip()
     if spelling in _PRIM:
