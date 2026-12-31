@@ -102,6 +102,16 @@ extern "C" AUGMENT_API const char* augment_fn_loc(const char* flat, int i) {
     return filtered_func_at(augment::manifest::global_reader(), flat, i, &f) ? f.loc : "";
 }
 
+extern "C" AUGMENT_API int augment_fn_exists(const char* mangled) {
+    augment::manifest::FuncView f{};
+    return augment::manifest::global_reader().func_by_mangled(mangled, &f) ? 1 : 0;
+}
+
+extern "C" AUGMENT_API const char* augment_fn_loc_mangled(const char* mangled) {
+    augment::manifest::FuncView f{};
+    return augment::manifest::global_reader().func_by_mangled(mangled, &f) ? f.loc : "";
+}
+
 extern "C" AUGMENT_API const char* augment_resolve_sig(const char* flat, const char* sig) {
     auto& r = augment::manifest::global_reader();
     int n = (int)r.func_count(flat);

@@ -64,11 +64,14 @@ generate_export_header(augment
     EXPORT_FILE_NAME include/augment/augment_export.h
     EXPORT_MACRO_NAME AUGMENT_API
 )
+if(NOT BUILD_SHARED_LIBS)
+    target_compile_definitions(augment PUBLIC AUGMENT_STATIC_DEFINE)
+endif()
 
 target_include_directories(augment
     PUBLIC
-        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<BUILD_INTERFACE:${CMAKE_CURRENT_BINARY_DIR}/include>
+        $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
         $<INSTALL_INTERFACE:include>
         ${CMAKE_CURRENT_SOURCE_DIR}/vendor/dobby/include
     PRIVATE
@@ -122,6 +125,11 @@ if(AUGMENT_INSTALL)
     )
     install(DIRECTORY include/augment
         DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}
+        PATTERN "augment_export.h" EXCLUDE
+    )
+    install(FILES
+        "${CMAKE_CURRENT_BINARY_DIR}/include/augment/augment_export.h"
+        DESTINATION ${CMAKE_INSTALL_INCLUDEDIR}/augment
     )
     install(EXPORT AugmentTargets
         FILE      AugmentTargets.cmake
